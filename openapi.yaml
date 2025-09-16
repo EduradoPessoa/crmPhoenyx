@@ -1,0 +1,792 @@
+openapi: 3.0.3
+info:
+  title: crmPhoenyx API
+  description: |
+    API completa do sistema de CRM crmPhoenyx para gerenciamento de leads, usuários, agendamentos e relatórios.
+    
+    ## Autenticação
+    A API utiliza JWT (JSON Web Tokens) para autenticação. Após o login, inclua o token no header:
+    ```
+    Authorization: Bearer <seu_token_aqui>
+    ```
+    
+    ## Tipos de Usuário
+    - **admin**: Acesso completo ao sistema
+    - **gerente**: Gerenciamento de equipe e relatórios
+    - **vendedor**: Gestão de leads e vendas
+    - **consultor**: Consulta e suporte a clientes
+    
+  version: 1.0.0
+  contact:
+    name: Equipe crmPhoenyx
+    email: suporte@crmphoenyx.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:5000/api
+    description: Servidor de desenvolvimento
+  - url: https://api.crmphoenyx.com
+    description: Servidor de produção
+
+paths:
+  # Autenticação
+  /auth/login:
+    post:
+      tags:
+        - Autenticação
+      summary: Login do usuário
+      description: Autentica um usuário e retorna tokens de acesso
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - senha
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: admin@crmphoenyx.com
+                senha:
+                  type: string
+                  format: password
+                  example: senha123
+      responses:
+        '200':
+          description: Login realizado com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:
+                    type: string
+                    description: Token de acesso JWT
+                  refresh_token:
+                    type: string
+                    description: Token de renovação JWT
+                  usuario:
+                    $ref: '#/components/schemas/User'
+        '400':
+          description: Dados inválidos
+        '401':
+          description: Credenciais inválidas
+        '500':
+          description: Erro interno do servidor
+
+  /auth/refresh:
+    post:
+      tags:
+        - Autenticação
+      summary: Renovar token de acesso
+      description: Renova o token de acesso usando o refresh token
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Token renovado com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:
+                    type: string
+                    description: Novo token de acesso JWT
+        '401':
+          description: Token inválido ou expirado
+        '404':
+          description: Usuário não encontrado
+
+  /auth/me:
+    get:
+      tags:
+        - Autenticação
+      summary: Obter dados do usuário atual
+      description: Retorna os dados do usuário autenticado
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Dados do usuário
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Token inválido
+        '404':
+          description: Usuário não encontrado
+
+  # Usuários
+  /users:
+    post:
+      tags:
+        - Usuários
+      summary: Criar novo usuário
+      description: Cria um novo usuário no sistema
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - nome
+                - email
+                - senha
+                - tipo
+              properties:
+                nome:
+                  type: string
+                  example: João Silva
+                email:
+                  type: string
+                  format: email
+                  example: joao@empresa.com
+                senha:
+                  type: string
+                  format: password
+                  example: senha123
+                tipo:
+                  $ref: '#/components/schemas/TipoUsuario'
+                telefone:
+                  type: string
+                  example: (11) 99999-9999
+                departamento:
+                  type: string
+                  example: Vendas
+                ativo:
+                  type: boolean
+                  default: true
+      responses:
+        '201':
+          description: Usuário criado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Dados inválidos
+        '409':
+          description: Email já está em uso
+        '500':
+          description: Erro interno do servidor
+
+    get:
+      tags:
+        - Usuários
+      summary: Listar usuários
+      description: Lista todos os usuários com filtros opcionais
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: tipo
+          in: query
+          description: Filtrar por tipo de usuário
+          schema:
+            $ref: '#/components/schemas/TipoUsuario'
+        - name: ativo
+          in: query
+          description: Filtrar por status ativo
+          schema:
+            type: boolean
+        - name: departamento
+          in: query
+          description: Filtrar por departamento
+          schema:
+            type: string
+        - name: page
+          in: query
+          description: Número da página
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          description: Itens por página
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Lista de usuários
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  usuarios:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+                  per_page:
+                    type: integer
+                  pages:
+                    type: integer
+
+  /users/{user_id}:
+    get:
+      tags:
+        - Usuários
+      summary: Obter usuário por ID
+      description: Retorna os dados de um usuário específico
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: ID do usuário
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Dados do usuário
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          description: Usuário não encontrado
+
+    put:
+      tags:
+        - Usuários
+      summary: Atualizar usuário
+      description: Atualiza os dados de um usuário
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: ID do usuário
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                tipo:
+                  $ref: '#/components/schemas/TipoUsuario'
+                telefone:
+                  type: string
+                departamento:
+                  type: string
+                ativo:
+                  type: boolean
+      responses:
+        '200':
+          description: Usuário atualizado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Dados inválidos
+        '404':
+          description: Usuário não encontrado
+        '409':
+          description: Email já está em uso
+
+    delete:
+      tags:
+        - Usuários
+      summary: Excluir usuário
+      description: Remove um usuário do sistema
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: ID do usuário
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Usuário excluído com sucesso
+        '404':
+          description: Usuário não encontrado
+        '500':
+          description: Erro interno do servidor
+
+  # Leads
+  /leads:
+    post:
+      tags:
+        - Leads
+      summary: Criar novo lead
+      description: Cria um novo lead no sistema
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - nome
+                - email
+              properties:
+                nome:
+                  type: string
+                  example: Maria Santos
+                email:
+                  type: string
+                  format: email
+                  example: maria@empresa.com
+                telefone:
+                  type: string
+                  example: (11) 88888-8888
+                empresa:
+                  type: string
+                  example: Empresa ABC
+                cargo:
+                  type: string
+                  example: Gerente de Vendas
+                origem:
+                  $ref: '#/components/schemas/OrigemLead'
+                responsavel_id:
+                  type: integer
+                  description: ID do usuário responsável
+                observacoes:
+                  type: string
+                  example: Lead interessado em nossos produtos
+      responses:
+        '201':
+          description: Lead criado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lead'
+        '400':
+          description: Dados inválidos
+        '500':
+          description: Erro interno do servidor
+
+    get:
+      tags:
+        - Leads
+      summary: Listar leads
+      description: Lista todos os leads com filtros opcionais
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: Filtrar por status
+          schema:
+            $ref: '#/components/schemas/StatusLead'
+        - name: origem
+          in: query
+          description: Filtrar por origem
+          schema:
+            $ref: '#/components/schemas/OrigemLead'
+        - name: responsavel_id
+          in: query
+          description: Filtrar por responsável
+          schema:
+            type: integer
+        - name: qualificacao
+          in: query
+          description: Filtrar por nível de qualificação
+          schema:
+            $ref: '#/components/schemas/NivelQualificacao'
+        - name: page
+          in: query
+          description: Número da página
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          description: Itens por página
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Lista de leads
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  leads:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Lead'
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+                  per_page:
+                    type: integer
+                  pages:
+                    type: integer
+
+  /leads/{lead_id}:
+    get:
+      tags:
+        - Leads
+      summary: Obter lead por ID
+      description: Retorna os dados de um lead específico
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: lead_id
+          in: path
+          required: true
+          description: ID do lead
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Dados do lead
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lead'
+        '404':
+          description: Lead não encontrado
+
+    put:
+      tags:
+        - Leads
+      summary: Atualizar lead
+      description: Atualiza os dados de um lead
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: lead_id
+          in: path
+          required: true
+          description: ID do lead
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                telefone:
+                  type: string
+                empresa:
+                  type: string
+                cargo:
+                  type: string
+                origem:
+                  $ref: '#/components/schemas/OrigemLead'
+                responsavel_id:
+                  type: integer
+                observacoes:
+                  type: string
+      responses:
+        '200':
+          description: Lead atualizado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lead'
+        '400':
+          description: Dados inválidos
+        '404':
+          description: Lead não encontrado
+
+  /leads/{lead_id}/qualificar:
+    post:
+      tags:
+        - Leads
+      summary: Qualificar lead
+      description: Define o nível de qualificação de um lead
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: lead_id
+          in: path
+          required: true
+          description: ID do lead
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - qualificacao
+              properties:
+                qualificacao:
+                  $ref: '#/components/schemas/NivelQualificacao'
+                observacoes:
+                  type: string
+                  description: Observações sobre a qualificação
+      responses:
+        '200':
+          description: Lead qualificado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lead'
+        '400':
+          description: Dados inválidos
+        '404':
+          description: Lead não encontrado
+
+  /leads/{lead_id}/mover-funil:
+    post:
+      tags:
+        - Leads
+      summary: Mover lead no funil
+      description: Move um lead para uma nova etapa do funil de vendas
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: lead_id
+          in: path
+          required: true
+          description: ID do lead
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - novo_status
+              properties:
+                novo_status:
+                  $ref: '#/components/schemas/StatusLead'
+                observacoes:
+                  type: string
+                  description: Observações sobre a movimentação
+      responses:
+        '200':
+          description: Lead movido com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lead'
+        '400':
+          description: Dados inválidos
+        '404':
+          description: Lead não encontrado
+
+  /leads/{lead_id}/tempo-funil:
+    get:
+      tags:
+        - Leads
+      summary: Tempo no funil
+      description: Retorna o tempo que o lead passou em cada etapa do funil
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: lead_id
+          in: path
+          required: true
+          description: ID do lead
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Tempo no funil
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lead_id:
+                    type: integer
+                  tempo_total_dias:
+                    type: number
+                    format: float
+                  etapas:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        status:
+                          $ref: '#/components/schemas/StatusLead'
+                        tempo_dias:
+                          type: number
+                          format: float
+                        data_entrada:
+                          type: string
+                          format: date-time
+                        data_saida:
+                          type: string
+                          format: date-time
+        '404':
+          description: Lead não encontrado
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        nome:
+          type: string
+          example: João Silva
+        email:
+          type: string
+          format: email
+          example: joao@empresa.com
+        tipo:
+          $ref: '#/components/schemas/TipoUsuario'
+        ativo:
+          type: boolean
+          example: true
+        telefone:
+          type: string
+          example: (11) 99999-9999
+        departamento:
+          type: string
+          example: Vendas
+        data_criacao:
+          type: string
+          format: date-time
+          example: 2024-01-15T10:30:00Z
+        ultimo_login:
+          type: string
+          format: date-time
+          example: 2024-01-20T14:45:00Z
+
+    TipoUsuario:
+      type: string
+      enum:
+        - admin
+        - vendedor
+        - consultor
+        - gerente
+      example: vendedor
+
+    Lead:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        nome:
+          type: string
+          example: Maria Santos
+        email:
+          type: string
+          format: email
+          example: maria@empresa.com
+        telefone:
+          type: string
+          example: (11) 88888-8888
+        empresa:
+          type: string
+          example: Empresa ABC
+        cargo:
+          type: string
+          example: Gerente de Vendas
+        status:
+          $ref: '#/components/schemas/StatusLead'
+        origem:
+          $ref: '#/components/schemas/OrigemLead'
+        qualificacao:
+          $ref: '#/components/schemas/NivelQualificacao'
+        responsavel_id:
+          type: integer
+          example: 1
+        responsavel:
+          $ref: '#/components/schemas/User'
+        observacoes:
+          type: string
+          example: Lead interessado em nossos produtos
+        data_criacao:
+          type: string
+          format: date-time
+          example: 2024-01-15T10:30:00Z
+        data_atualizacao:
+          type: string
+          format: date-time
+          example: 2024-01-20T14:45:00Z
+
+    StatusLead:
+      type: string
+      enum:
+        - novo
+        - contatado
+        - qualificado
+        - proposta
+        - negociacao
+        - fechado_ganho
+        - fechado_perdido
+      example: novo
+
+    OrigemLead:
+      type: string
+      enum:
+        - website
+        - email
+        - telefone
+        - redes_sociais
+        - indicacao
+        - evento
+        - publicidade
+        - outros
+      example: website
+
+    NivelQualificacao:
+      type: string
+      enum:
+        - baixo
+        - medio
+        - alto
+        - muito_alto
+      example: medio
+
+    Error:
+      type: object
+      properties:
+        erro:
+          type: string
+          description: Mensagem de erro
+          example: Dados inválidos
+
+security:
+  - bearerAuth: []
